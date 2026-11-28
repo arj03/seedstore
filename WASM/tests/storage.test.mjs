@@ -35,11 +35,11 @@ function file(n, seed = 1) {
 
 // Collect each distinct chunk's block-ids by scanning holders' stores (every
 // holder carries the chunk's signed descriptor, §4.3).
-function chunkBlockIds(nodes) {
+async function chunkBlockIds(nodes) {
   const seen = new Map();
   for (const node of nodes) {
     for (const id of node.store.list()) {
-      const sb = node.store.get(id);
+      const sb = await node.store.get(id);
       if (!sb) continue;
       const sd = parseSignedDescriptor(sb.descriptor);
       const key = toHex(oracle.hash(sb.descriptor));
@@ -114,7 +114,12 @@ export async function run(t) {
     const small = await owner.put(file(40, 3));
     const sd = parseSignedDescriptor(small.root).descriptor;
     t.eq(sd.blockSize, 48, "a 40-byte file's chunk uses a 48-byte block (16-byte aligned), not the deployment's");
-    const held = nodes.flatMap((n) => n.store.list().filter((id) => bytesEqual(id, sd.blockIds[0])).map((id) => n.store.get(id).bytes.length));
+    const held = [];
+    for (const n of nodes) {
+      for (const id of n.store.list()) {
+        if (bytesEqual(id, sd.blockIds[0])) held.push((await n.store.get(id)).bytes.length);
+      }
+    }
     t.ok(held.length === config.m + 1 && held.every((n) => n === 48), "every holder keeps the short block at its own size");
     t.ok(bytesEqual(await owner.get(small.root, small.key), file(40, 3)), "and it reads back");
     nodes.forEach((n) => n.close());
@@ -145,7 +150,7 @@ export async function run(t) {
     const owner = nodes[0];
     const data = file(2048, 5); // 2 blocks → 1 RS chunk (n=4)
     const put = await owner.put(data);
-    const chunks = chunkBlockIds(nodes.filter((n) => n !== owner));
+    const chunks = await chunkBlockIds(nodes.filter((n) => n !== owner));
     t.ok(chunks.length >= 1, "found the chunk descriptor among holders");
     const ids = chunks[0];
 
@@ -488,7 +493,7 @@ export async function run(t) {
     const [idA, idB] = holder.store.list();
     const raw = await owner.request(holder.peerId, typed(MsgType.FETCH, encodeFetchBatchReq([idA, idB])));
     const served = decodeFetchBatchRes(raw);
-    t.ok(served[0] !== null && bytesEqual(served[0], holder.store.get(idA).bytes), "the first present block is always served, even near the cap");
+    t.ok(served[0] !== null && bytesEqual(served[0], (await holder.store.get(idA)).bytes), "the first present block is always served, even near the cap");
     t.eq(served[1], FETCH_UNANSWERED, "the second block is marked UNANSWERED by the holder's smaller cap");
 
     t.ok(bytesEqual(await owner.get(put.root, put.key), data), "GET completes across the cap mismatch (unanswered block re-requested, not marked tried)");
@@ -663,7 +668,7 @@ export async function run(t) {
       let oversize = 0;
       for (const n of nodes) {
         for (const id of n.store.list()) {
-          if (n.store.get(id).bytes.length > cfg.blockSize) oversize++;
+          if ((await n.store.get(id)).bytes.length > cfg.blockSize) oversize++;
         }
       }
       t.eq(oversize, 0, "no block on the wire exceeds blockSize — the index has no size ceiling");
@@ -756,7 +761,8 @@ export async function run(t) {
   }
 
   // The distinct chunks a node holds a block of, told apart by descriptor signature.
-  const chunksHeld = (node) => new Set(node.store.list().map((id) => toHex(node.store.get(id).descriptor.subarray(32, 96)))).size;
+  const chunksHeld = async (node) =>
+    new Set(await Promise.all(node.store.list().map(async (id) => toHex((await node.store.get(id)).descriptor.subarray(32, 96))))).size;
 
   t.group("a repair audit samples verification-fetches instead of fetching every block (§8, §9)");
   {
@@ -765,8 +771,9 @@ export async function run(t) {
     const nodes = await createConnectedCohort({ suppressLinkLog: true, count: 10, network: net, sodium, wasm, config: cfg, timeoutMs: TIMEOUT });
     try {
       const put = await nodes[0].put(file(8192, 61));
-      const holder = nodes.slice(1).sort((x, y) => chunksHeld(y) - chunksHeld(x))[0];
-      const chunks = chunksHeld(holder);
+      const held = new Map(await Promise.all(nodes.slice(1).map(async (n) => [n, await chunksHeld(n)])));
+      const holder = nodes.slice(1).sort((x, y) => held.get(y) - held.get(x))[0];
+      const chunks = held.get(holder);
       t.ok(chunks >= 2, `the holder holds blocks of several chunks (${chunks})`);
       t.eq(await holder.runRepair(), 0, "a healthy file needs no repair");
       await holder.stats();
@@ -810,14 +817,15 @@ export async function run(t) {
       const first = nodes.filter((n) => n !== owner && n.store.has(id));
       // A third copy, as two repairers healing at once would leave.
       const extra = nodes.find((n) => n !== owner && !n.store.has(id));
-      const rec = first[0].store.get(id);
+      const rec = await first[0].store.get(id);
       const verdict = decodeMask(await owner.request(extra.peerId, typed(MsgType.STORE, encodeStoreBatch([{ blockId: id, descriptor: rec.descriptor, bytes: rec.bytes }]))));
       t.eq(verdict[0], VERDICT_ACCEPTED, "a third copy lands");
       const holders = [...first, extra];
       let replaced = 0;
       for (const n of holders) replaced += await n.runRepair();
       t.eq(replaced, 0, "an over-replicated chunk needs no repair");
-      const cached = holders.filter((n) => n.store.tier(id) === TIER_CACHE);
+      const tiers = await Promise.all(holders.map((n) => n.store.tier(id)));
+      const cached = holders.filter((_, i) => tiers[i] === TIER_CACHE);
       const last = [...holders].sort((a, b) => (a.peerId < b.peerId ? -1 : 1))[2];
       t.eq(cached.length, 1, "exactly one of the three copies stepped down to cache");
       t.ok(cached[0] === last, "the one that sorts past the target, as every holder computes it");
@@ -826,7 +834,7 @@ export async function run(t) {
       replaced = 0;
       for (const n of holders) if (net.isOnline(n.peerId)) replaced += await n.runRepair();
       t.eq(replaced, 0, "two copies remain: still healthy");
-      t.eq(last.store.tier(id), TIER_COMMITTED, "the cached copy is committed again once the chunk needs it");
+      t.eq(await last.store.tier(id), TIER_COMMITTED, "the cached copy is committed again once the chunk needs it");
     } finally { nodes.forEach((n) => n.close()); net.close(); }
   }
 

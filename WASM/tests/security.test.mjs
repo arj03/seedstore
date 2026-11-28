@@ -37,7 +37,7 @@ export async function run(t) {
     t.eq((await owner.request(holder.peerId, typed(MsgType.STORE, encodeStoreBatch([{ blockId: id, descriptor: legitimate, bytes }]))))[0],
       VERDICT_ACCEPTED, "the author places it");
     t.ok(await store(forged) !== VERDICT_ACCEPTED, "re-signing cannot replace an existing record either");
-    t.ok(bytesEqual(holder.store.get(id).descriptor, legitimate), "the author's repair metadata stays intact");
+    t.ok(bytesEqual((await holder.store.get(id)).descriptor, legitimate), "the author's repair metadata stays intact");
     t.ok(!bytesEqual(id, crypto.blockId(attacker.identity.publicKey, bytes)), "identical ciphertext under another author has a different id");
     // A holder skips re-verifying an envelope it verified at OFFER, but only the exact
     // bytes: the same signature over a changed core is verified, and fails.

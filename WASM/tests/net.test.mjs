@@ -155,7 +155,7 @@ export async function run(t) {
 
       plantBlock(fs, toHex(id), bytes, desc);
       t.ok(view.has(id), "present once the block is on the backend");
-      const got = view.get(id);
+      const got = await view.get(id);
       t.ok(got && bytesEqual(got.bytes, bytes), "get returns the bytes");
       t.ok(got && bytesEqual(got.descriptor, desc), "descriptor read back from the record");
       const rec1 = 4 + desc.length + bytes.length;
@@ -174,7 +174,7 @@ export async function run(t) {
       const reopened = new FsBlobView(new NodeFs(dir));
       t.ok(reopened.has(id), "reopened view still has the block");
       t.eq(reopened.usedBytes(), rec1 + 4 + desc2.length + bytes2.length, "reopened used is correct (both records)");
-      t.ok(bytesEqual(reopened.get(id).bytes, bytes), "reopened get returns the bytes");
+      t.ok(bytesEqual((await reopened.get(id)).bytes, bytes), "reopened get returns the bytes");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

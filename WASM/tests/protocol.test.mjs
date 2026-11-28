@@ -329,8 +329,8 @@ export async function run(t) {
       const iFresh = oracle.blockId(a.identity.publicKey, fresh);
       plantBlock(b.fs, toHex(iKept), kept, solo(iKept));
       plantBlock(b.fs, toHex(iCached), cached, solo(iCached), TIER_CACHE);
-      t.eq(b.store.tier(iCached), TIER_CACHE, "the planted copy reads back as cache");
-      t.eq(b.store.tier(iKept), TIER_COMMITTED, "a planted commitment reads back as committed");
+      t.eq(await b.store.tier(iCached), TIER_CACHE, "the planted copy reads back as cache");
+      t.eq(await b.store.tier(iKept), TIER_COMMITTED, "a planted commitment reads back as committed");
 
       const stored = decodeMask(await a.request(b.peerId, typed(MsgType.STORE, encodeStoreBatch([
         { blockId: iFresh, descriptor: solo(iFresh), bytes: fresh },

@@ -13,10 +13,11 @@ import type { Fs } from "seedkernel-wasm/fs";
 export type { StoredBlock };
 
 /** A read-only view of the holder's blobs. All ids are 32-byte block_ids; keys are
- *  their hex. There is no write half by design — see the header. Synchronous, as the
- *  `fs` seam it reads through is (seedkernel services/fs.ts). */
+ *  their hex. There is no write half by design — see the header. Reading a block's bytes
+ *  waits, as the `fs` seam's reads may (seedkernel services/fs.ts); the rest answers in
+ *  the call. */
 export interface BlobView {
-  get(id: Uint8Array): StoredBlock | null;
+  get(id: Uint8Array): Promise<StoredBlock | null>;
   has(id: Uint8Array): boolean;
   /** All stored ids (optionally restricted to a hex prefix). */
   list(prefix?: string): Uint8Array[];
@@ -26,7 +27,7 @@ export interface BlobView {
    *  to enforce. */
   usedBytes(): number;
   /** The block's §14 tier (TIER_COMMITTED or TIER_CACHE), or null if not held. */
-  tier(id: Uint8Array): number | null;
+  tier(id: Uint8Array): Promise<number | null>;
 }
 
 /** The read view over the host's flat-key `fs` service: a node directory on
@@ -34,8 +35,8 @@ export interface BlobView {
 export class FsBlobView implements BlobView {
   constructor(private readonly fs: Fs) {}
 
-  get(id: Uint8Array): StoredBlock | null {
-    return decodeStoreRecord(this.fs.get(toHex(id) + REC));
+  async get(id: Uint8Array): Promise<StoredBlock | null> {
+    return decodeStoreRecord(await this.fs.get(toHex(id) + REC));
   }
 
   has(id: Uint8Array): boolean {
@@ -58,9 +59,9 @@ export class FsBlobView implements BlobView {
     return this.fs.list().filter((key) => key.endsWith(REC)).reduce((used, key) => used + Math.max(0, this.fs.size(key)), 0);
   }
 
-  tier(id: Uint8Array): number | null {
+  async tier(id: Uint8Array): Promise<number | null> {
     if (!this.has(id)) return null;
-    const tag = this.fs.get(toHex(id) + STORE_TAG);
+    const tag = await this.fs.get(toHex(id) + STORE_TAG);
     return tag ? decodeStoreTag(tag)?.tier ?? null : TIER_COMMITTED;
   }
 }
