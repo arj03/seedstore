@@ -85,11 +85,15 @@ The first build mints the bundle author key `seedstore-author.key`, and
 ## Running nodes
 
 A node is the `seedkernel` binary (from the [seedkernel
-release](https://github.com/arj03/seedkernel/releases/latest), 0.1 or later, or built in
-`../seedkernel/native`) with the seedstore bundle. A host runs only bundles from authors
-its policy names: `WASM/bundle-policy.json` names this repo's author, and a bundle built
-under your own key prints its author for a policy of your own. Every command below runs
-from `WASM/`.
+release](https://github.com/arj03/seedkernel/releases/latest), 0.2 or later, or built in
+`../seedkernel/native`) with the seedstore bundle. Download `seedstore.skb` and
+`bundle-policy.json` from the [seedstore
+release](https://github.com/arj03/seedstore/releases/latest), or build the bundle as
+above. Releases of `seedstore.skb` are signed by bundle author
+`3748ce04b8b2d02bd3da4b2456024327c2a21671a848e39f0a6285e93d296f1b`. A host runs only
+bundles from authors its policy names: `WASM/bundle-policy.json` names this one, and a
+bundle built under your own key prints its author for a policy of your own. Every command
+below runs from `WASM/`, with a downloaded bundle at `bundle/seedstore.skb`.
 
 A holder stores only for the keys in its groups. Start one:
 
@@ -217,6 +221,7 @@ From `WASM/`:
 | `npm run serve:holder` | A console holder in a relay room (`RELAY=…`, `ROOM=…`). |
 | `npm run smoke:relay` | PUT and GET headless through a relay, then over UDP, against the sibling seedrelay. |
 | `npm run clean` | Deletes `build/`. |
+| `npm run release` | Builds and tests, tags HEAD as `v<version>` and opens a draft GitHub release with `seedstore.skb` and `bundle-policy.json`. It needs the published author key, and a clean tree and `../seedkernel`. |
 | `node scripts/seedstore.mjs` | `put`, `get`, `ls`, `where`, `holdings` and `probe` against a node. |
 | `node scripts/p2p-cli.mjs` | The PUT/GET benchmark from Node against live holders. |
 | `bash scripts/bench-native/run.sh` | The PUT/GET benchmark with native nodes throughout ([PERFORMANCE](docs/PERFORMANCE.md)). |

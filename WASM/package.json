@@ -1,6 +1,6 @@
 {
   "name": "seedstore-wasm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Peer-to-peer storage layer for seedkernel (docs/SPEC.md, Part I). Pure Reed–Solomon codec + reputation in WASM; storage bridges and orchestration in the host.",
@@ -20,7 +20,8 @@
     "build": "npm run build:wasm && npm run build:host && npm run build:guest && npm run build:host:min && npm run build:bundle",
     "build:browser": "npm run build && npm run build:browser-demo",
     "build:debug": "asc assembly/codec/index.ts --config asconfig.codec.json --target debug && asc assembly/reputation/index.ts --config asconfig.reputation.json --target debug",
-    "test": "npm run build && node tests/run.mjs"
+    "test": "npm run build && node tests/run.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "libsodium-wrappers-sumo": "0.8.4",
