@@ -19,7 +19,7 @@ import { toHex, fromHex, bytesEqual } from "../build/host/util.js";
 import { eventually, joinGroup, liveBlockCount, newKey, oracle, plantBlock } from "./helpers.mjs";
 import { TIER_CACHE, TIER_COMMITTED } from "../build/host/store-record.js";
 
-const TIMEOUT = 40; // ms — keep offline-peer timeouts snappy in tests
+const TIMEOUT = 200; // ms: a PUT alone takes 30-80 ms here, and a request that times out fails it
 
 function typed(type, data) {
   const out = new Uint8Array(1 + data.length);

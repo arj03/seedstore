@@ -44,10 +44,9 @@ export function inProcessHost(files?: BrowserPlatformOptions["files"], symmetric
   const blob = hostBlob ??= new Uint8Array(readFileSync(createRequire(import.meta.url).resolve("seedkernel-wasm/host.skb")));
   return platformHost({
     bridge: {
-      ...webBridge().bridge,
+      ...webBridge(),
       ...symmetric,
       hostBlob: () => blob,
-      stageHost: () => { throw new Error("host: an in-process host takes no updates"); },
     },
     fs: files ?? memoryRawFiles(),
   });

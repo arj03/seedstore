@@ -99,7 +99,7 @@ export async function run(t) {
       // guest as `LOCAL`, which its `CFG` lets win: blockSize back to test scale (the
       // bundle ships the PRODUCTION 256 KiB, which would make this tiny file
       // single-block/replicated instead of RS across the cohort).
-      const loaded = await shell.installFile(bundlePath, {
+      const loaded = await shell.install(bundleBlob, {
         localConfig: { blockSize: 1024, groups: { cohort: [...holders.map((h) => h.peerId), shellHex] } },
       });
       // A node with a network has at least two apps loaded — the storage bundle and the
@@ -135,7 +135,7 @@ export async function run(t) {
         transport: { suppressLinkLog: true, channels: net.view(toHex(shell2Id.publicKey)), listen: [{ label: "tcp", host: "127.0.0.1", port: 0 }] },
       });
       let refused = false;
-      try { await shell2.installFile(bundlePath); } catch { refused = true; }
+      try { await shell2.install(bundleBlob); } catch { refused = true; }
       t.ok(refused, "a shell whose policy omits the author refuses the bundle");
       shell2.close();
       rmSync(shell2Dir, { recursive: true, force: true });
@@ -177,9 +177,9 @@ export async function run(t) {
       });
       shell = rt.shell;
       await rt.transport.start();
-      await shell.installFile(hiPath); // advances the (author, app) high-water mark to 5
+      await shell.install(new Uint8Array(readFileSync(hiPath))); // advances the (author, app) high-water mark to 5
       let refused = false;
-      try { await shell.installFile(loPath); } catch { refused = true; }
+      try { await shell.install(new Uint8Array(readFileSync(loPath))); } catch { refused = true; }
       t.ok(refused, "a version-3 bundle is refused after a version-5 bundle loaded (no downgrade)");
     } finally {
       if (shell) shell.close();
