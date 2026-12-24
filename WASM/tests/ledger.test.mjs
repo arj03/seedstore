@@ -100,7 +100,8 @@ export async function run(t) {
     const disk = new Map(), text = (b) => String.fromCharCode(...b);
     const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; };
     const host = {
-      call: async (name, payload) => {
+      call: async (name, arg) => {
+        const payload = Array.isArray(arg) ? Uint8Array.from(arg.flatMap((p) => [...p])) : arg; // pieces go back to back
         if (name === "fs/put") {
           const n = new DataView(payload.buffer, payload.byteOffset).getUint32(0);
           disk.set(text(payload.subarray(4, 4 + n)), payload.slice(4 + n));

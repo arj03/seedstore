@@ -36,7 +36,12 @@ export function newKey() {
  *  `crypto/aes256gcm/*`), for tests that check what the guest stored (§4.2, §4.4). */
 export const oracle = {
   /** SHA-256 of `bytes`. A block's id is `blockId`, not this. */
-  hash: (bytes) => new Uint8Array(createHash("sha256").update(bytes).digest()),
+  /** `bytes` may be pieces, which a host call takes back to back. */
+  hash: (bytes) => {
+    const h = createHash("sha256");
+    for (const p of Array.isArray(bytes) ? bytes : [bytes]) h.update(p);
+    return new Uint8Array(h.digest());
+  },
   /** A block's id, bound to the descriptor's author (§4.2). */
   blockId: (authorPk, bytes) => oracle.hash(blockHashInput(authorPk, bytes)),
   /** A padded chunk sealed under K, its tag split off for the descriptor (§4.4). */

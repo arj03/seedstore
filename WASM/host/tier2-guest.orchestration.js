@@ -161,11 +161,19 @@ const hostBudget = (() => {
 })();
 // One host call, charged its request plus the answer it expects: `call` for the
 // initiator's, `holderCall` for the holder's. Helpers both roles share take one as `via`.
+// A payload is its bytes or an array of pieces, which `host.call` takes back to back, so a
+// block is never joined to its framing here.
 function call(name, payload, answerBytes = MSG_ENVELOPE_BYTES) {
-  return hostBudget(payload.length + answerBytes, () => host.call(name, payload));
+  return hostBudget(payloadBytes(payload) + answerBytes, () => host.call(name, payload));
 }
 function holderCall(name, payload, answerBytes = MSG_ENVELOPE_BYTES) {
-  return hostBudget(payload.length + answerBytes, () => host.call(name, payload), HOLDER);
+  return hostBudget(payloadBytes(payload) + answerBytes, () => host.call(name, payload), HOLDER);
+}
+function payloadBytes(payload) {
+  if (!Array.isArray(payload)) return payload.length;
+  let n = 0;
+  for (let i = 0; i < payload.length; i++) n += payload[i].length;
+  return n;
 }
 
 // ── crypto primitives + storage framing ──
@@ -177,23 +185,15 @@ function holderCall(name, payload, answerBytes = MSG_ENVELOPE_BYTES) {
 // `crypto/sha256` takes the message whole and answers its 32 bytes.
 function sha256(req, via) { return via("crypto/sha256", req, 32); }
 function blockHash(d, bytes, via) {
-  return sha256(blockHashInput(d.authorPk, bytes), via);
+  return sha256(blockHashParts(d.authorPk, bytes), via);
 }
 const P_SEAL = "crypto/aes256gcm/seal";
 const P_OPEN = "crypto/aes256gcm/open";
 // The AEAD names take [npub 12][key 32][adLen u32][ad][bytes]; chunks bind no associated
-// data (the nonce already names level and index), so adLen stays four zero bytes. The
-// message's pieces are written straight in, so they need no join of their own.
-const AEAD_HEAD = 12 + 32 + 4;
+// data (the nonce already names level and index), so adLen stays four zero bytes.
+const NO_AD = new Uint8Array(4);
 function aeadRequest(K, level, index, parts) {
-  let len = AEAD_HEAD;
-  for (const p of parts) len += p.length;
-  const req = new Uint8Array(len);
-  req.set(chunkNonce(level, index), 0);
-  req.set(K, 12);
-  let o = AEAD_HEAD;
-  for (const p of parts) { req.set(p, o); o += p.length; }
-  return req;
+  return [chunkNonce(level, index), K, NO_AD, ...parts];
 }
 function randomKey() { const n = new Uint8Array(4); wU32(n, 0, 32); return call("crypto/random", n, 32); }
 // This node's channel public key, as the host hands it over in `HOST` (seedkernel §12.4).
@@ -213,9 +213,8 @@ async function encrypt(K, level, index, msg) {
 // `ctParts` is the chunk's ciphertext as its blocks, in order (assembleChunk).
 async function decrypt(K, level, index, ctParts, authTag) {
   if (!authTag || authTag.length !== AUTH_TAG_LEN) throw new Error("get: malformed ciphertext authentication tag");
-  const req = aeadRequest(K, level, index, [...ctParts, authTag]);
-  const ctLen = req.length - AEAD_HEAD - AUTH_TAG_LEN;
-  const opened = await call(P_OPEN, req, 1 + ctLen);
+  const ctLen = payloadBytes(ctParts);
+  const opened = await call(P_OPEN, aeadRequest(K, level, index, [...ctParts, authTag]), 1 + ctLen);
   if (opened.length !== ctLen + 1 || opened[0] !== 1) throw new Error("get: ciphertext authentication failed");
   return opened.subarray(1);
 }
@@ -249,7 +248,7 @@ async function verifyEnv(env, via) {
 async function rsEncode(k, m, blockSize, dataBlocks) {
   const head = new Uint8Array(7);
   head[0] = CODEC_ENCODE; head[1] = k; head[2] = m; wU32(head, 3, blockSize);
-  const parity = splitBlocks(await call(CODEC_NAME, concat([head, ...dataBlocks]), m * blockSize), blockSize);
+  const parity = splitBlocks(await call(CODEC_NAME, [head, ...dataBlocks], m * blockSize), blockSize);
   // A trapped or over-length codec rejects at the seam (seedkernel §12.2); this catches
   // the well-formed answer of the wrong shape, where the cause is, rather than as a
   // far-away "blockIds.length must be k+m" error or a chunk silently signed wrong.
@@ -269,7 +268,7 @@ async function rsDecode(k, m, blockSize, present) {
   head[0] = CODEC_DECODE; head[1] = k; head[2] = m; wU32(head, 3, blockSize); head[7] = use.length;
   const idx = new Uint8Array(use.length);
   for (let i = 0; i < use.length; i++) idx[i] = use[i].index;
-  const data = splitBlocks(await call(CODEC_NAME, concat([head, idx, ...use.map((p) => p.bytes)]), k * blockSize), blockSize);
+  const data = splitBlocks(await call(CODEC_NAME, [head, idx, ...use.map((p) => p.bytes)], k * blockSize), blockSize);
   // A short answer would otherwise silently reassemble from fewer blocks than the chunk
   // has — nothing on the read path re-verifies the codec's output (§4.2 only checks
   // inputs). Must error.
@@ -620,15 +619,11 @@ const NET_SEND_OP = strBytes("send");
 function netFrameBytes(payloadLen) {
   return 1 + NET_SEND_OP.length + 1 + 4 + 32 + 4 + NET_PROTO.length + 4 + 1 + payloadLen;
 }
-// The whole frame in ONE allocation — op envelope, blobs and payload written straight
-// in, so a STORE batch is copied once before it leaves the realm. `parts` lets the
-// caller pass the batch's pieces uncopied, so a block's bytes land in the frame directly
-// off the codec. The result must stay a WHOLE buffer: host.call copies any view it is handed.
+// The frame as pieces: the op envelope and blob heads in one, then the caller's `parts` as
+// they are, so a STORE batch's blocks leave the realm straight off the codec.
 function netSendFrame(to, type, parts) {
-  let payloadLen = 0;
-  for (const p of parts) payloadLen += p.length;
-  const bodyLen = 1 + payloadLen; // [type u8][payload]
-  const out = new Uint8Array(netFrameBytes(payloadLen));
+  const bodyLen = 1 + payloadBytes(parts); // [type u8][payload]
+  const out = new Uint8Array(netFrameBytes(0));
   let o = 0;
   out[o++] = NET_SEND_OP.length;
   out.set(NET_SEND_OP, o); o += NET_SEND_OP.length;
@@ -637,8 +632,7 @@ function netSendFrame(to, type, parts) {
   wU32(out, o, NET_PROTO.length); o += 4; out.set(NET_PROTO, o); o += NET_PROTO.length;
   wU32(out, o, bodyLen); o += 4;
   out[o++] = type;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
+  return [out, ...parts];
 }
 // `payload` is one buffer or an array of pieces to frame in order (encodeStoreBatchParts).
 // `answerBytes` is what the reply may carry, charged to the ledger with the frame
@@ -646,9 +640,7 @@ function netSendFrame(to, type, parts) {
 // caller passes it, is the round trip alone, not the wait for the ledger to admit it.
 async function netSend(peer, type, payload, answerBytes, timing) {
   const parts = Array.isArray(payload) ? payload : [payload];
-  let payloadLen = 0;
-  for (const p of parts) payloadLen += p.length;
-  const frameBytes = netFrameBytes(payloadLen);
+  const frameBytes = netFrameBytes(payloadBytes(parts));
   statsSent[type]++;
   // The frame is built once the ledger admits the call, so a lane waiting its turn holds
   // no copy of its blocks, and in-flight counts only what the host actually holds.
@@ -2095,9 +2087,7 @@ async function saveStoreIndex() {
 async function fsPut(keyStr, parts, via) {
   const kb = strBytes(keyStr);
   const head = new Uint8Array(4); wU32(head, 0, kb.length);
-  // Frame the fs call and durable record in one pass. Building a record first and
-  // framing it again would copy every block-sized payload twice in the guest.
-  await via("fs/put", concat([head, kb, ...parts]));
+  await via("fs/put", [head, kb, ...parts]);
 }
 async function writeTag(h, cache, via) {
   const e = heldBlocks.get(h);

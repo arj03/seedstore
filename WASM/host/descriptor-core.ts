@@ -135,12 +135,13 @@ const BLOCK_DOMAIN = new Uint8Array([115,101,101,100,115,116,111,114,101,58,98,1
 /** Domain-separated block identity. The author is inseparable from the bytes,
  *  so re-signing someone else's descriptor cannot claim their stored ids. */
 export function blockHashInput(authorPk: Uint8Array, bytes: Uint8Array): Uint8Array {
+  return concatBytes(blockHashParts(authorPk, bytes));
+}
+
+/** The same, as the pieces that go back to back: a host call takes them as they are. */
+export function blockHashParts(authorPk: Uint8Array, bytes: Uint8Array): Uint8Array[] {
   if (authorPk.length !== 32) throw new Error("block id: author key must be 32 bytes");
-  const out = new Uint8Array(BLOCK_DOMAIN.length + 32 + bytes.length);
-  out.set(BLOCK_DOMAIN, 0);
-  out.set(authorPk, BLOCK_DOMAIN.length);
-  out.set(bytes, BLOCK_DOMAIN.length + 32);
-  return out;
+  return [BLOCK_DOMAIN, authorPk, bytes];
 }
 
 /** The nonce's domain byte is the chunk's index-tree LEVEL (§4.3/§4.4): 0 is the file's

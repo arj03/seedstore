@@ -1,8 +1,14 @@
 // Small byte helpers shared across the storage host. No dependencies.
 
+// The engine's own hex, where it has it: the guest's always does, and a loop it interprets
+// costs many times as much.
+const hexBytes = Uint8Array.prototype as { toHex?(): string };
+const hexType = Uint8Array as { fromHex?(hex: string): Uint8Array };
+
 const HEX_CHARS = "0123456789abcdef";
 const HEX_BYTES = Array.from({ length: 256 }, (_, b) => HEX_CHARS[b >> 4] + HEX_CHARS[b & 15]);
 export function toHex(b: Uint8Array): string {
+  if (hexBytes.toHex) return (b as { toHex?(): string }).toHex!();
   let out = "", i = 0;
   // A table lookup per byte, four bytes per append. Cheaper than formatting an unsigned
   // word with toString(16) and padStart, and the unroll is what carries it — QuickJS pays
@@ -27,6 +33,8 @@ const NIBBLE = (() => {
 })();
 
 export function fromHex(hex: string): Uint8Array {
+  // It throws on what the loop reads as zeros, so that is left to the loop.
+  if (hexType.fromHex) try { return hexType.fromHex(hex); } catch { /* not all hex */ }
   const n = hex.length >> 1, out = new Uint8Array(n);
   // Carry a cursor rather than multiplying the index by two per byte: this runs in the
   // guest, and QuickJS charges enough per arithmetic op for that to be worth ~15%.
@@ -39,6 +47,7 @@ export function fromHex(hex: string): Uint8Array {
 
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
+  if (hexBytes.toHex) return toHex(a) === toHex(b);
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
