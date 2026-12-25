@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PUT/GET with a native seedkernel on every end: two holders and an initiator, fresh for
-# every run (docs/PERFORMANCE.md, "QUIC and TCP on one pair"). The initiator is driven over
+# every run (docs/PERFORMANCE.md, "Transfers"). The initiator is driven over
 # its control socket by ctl/, built once with `go build` in that folder.
 #
 #   SEEDKERNEL=../../seedkernel/native/seedkernel.exe bash scripts/bench-native/run.sh

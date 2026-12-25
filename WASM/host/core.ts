@@ -82,7 +82,7 @@ export const DEFAULT_NEWCOMER_SHARE = 0.5;
 
 /** The block size a real DEPLOYMENT uses — one named constant so "production
  *  geometry" isn't a magic number copied per site. Each block costs fixed work on every
- *  node (a message, a hash, a record), so 512 KiB measured ~1.2–1.6× the PUT of 256 KiB,
+ *  node (a message, a hash, a record), so 512 KiB measured ~1.2–1.8× the PUT of 256 KiB,
  *  and 1 MiB lost on a lossy WAN (docs/PERFORMANCE.md). A k=2 codec request still fits
  *  the codec's 2 MB scratch. The browser demo picks its own per-transport size. */
 export const PRODUCTION_BLOCK_SIZE = 512 * 1024;
