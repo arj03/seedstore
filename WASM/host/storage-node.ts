@@ -202,8 +202,8 @@ export interface StorageNodeOptions {
    *  a deferred answer. A DIFFERENT clock from the transport's `timeoutMs`, the
    *  per-request stall window a silent peer is given — that one is deliberately short (a
    *  cohort wants an offline peer written off fast), and the same number as a realm
-   *  budget starves a large-block encode before it can finish. Omitted ⇒ the host
-   *  default. */
+   *  budget starves a large-block encode before it can finish. Omitted ⇒ the
+   *  node's (`StorageRuntimeOptions.guestDeadlineMs`). */
   guestDeadlineMs?: number;
 }
 

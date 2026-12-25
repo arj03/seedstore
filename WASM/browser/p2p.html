@@ -346,11 +346,10 @@ async function boot() {
     $("me").textContent = hex(identity.publicKey).slice(0, 16) + "…";
 
     const mode = transport();
-    // The request timeout is a STALL bound (the transport re-arms it on every frame
-    // from the peer), so it only needs to cover the longest silence, ≈ one
-    // maxMessageBytes batch over the uplink. 20 s on WS tolerates uplinks down to
-    // ~50 KB/s and brief WiFi stalls; WebRTC's 48 KiB messages keep gaps tiny.
-    const timeoutMs = mode === "ws" ? 20000 : 5000;
+    // The guest deadline bounds a whole window's calls, and every request with them. A
+    // request's timeout runs from when it is queued, behind up to a window per holder, so
+    // it gets as long: a peer that goes silent loses its link, and its requests, sooner.
+    const guestDeadlineMs = 60000, timeoutMs = guestDeadlineMs;
 
     // The transport is a signed bundle. Build the socket factories first, then boot the
     // shared shell with them and the bundle admitted. In WebRTC mode the transport opens
@@ -392,7 +391,7 @@ async function boot() {
     // Rooms travel on the transport's relay link, so the room client reads its status.
     let rooms = null;
     runtime = await storageRuntime(host.standUp, {
-      identity, timeoutMs, contactSecret,
+      identity, timeoutMs, guestDeadlineMs, contactSecret,
       channels: net,
       onStatus: (s) => rooms?.status(s),
       connsPerPeer: connsPerPeerFor(mode),

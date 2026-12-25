@@ -196,6 +196,9 @@ This is not the request timeout: raise `guestDeadlineMs` (`--guest-deadline` in 
 not `--timeout`. The window size comes from `realmMemoryBytes`, not from the deadline, so
 a wider window or a slower link needs a higher deadline to match.
 
+The two do meet: each request is a call into the transport, which runs under the node's
+deadline too, so a `--timeout` above `--guest-deadline` has no effect.
+
 Raise it before any throughput A/B test too. Otherwise the deadline kills the slow runs,
 and the arm that loses its slow runs looks faster.
 

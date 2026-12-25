@@ -238,7 +238,7 @@ From `WASM/`:
   bundle. Give it the current one.
 - **`no holder returned a verdict — the requests timed out`.** A large PUT over a slow
   link queued past the deadline: raise seedkernel's `--guest-timeout`, or p2p-cli's
-  `--timeout`.
+  `--timeout` and `--guest-deadline` together, since no request outlives the second.
 - **`guest: handoff deadline exhausted before host.call`.** One streamed window took
   longer than the guest deadline. Raise `--guest-timeout` (p2p-cli's
   `--guest-deadline`).

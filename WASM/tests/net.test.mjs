@@ -96,6 +96,20 @@ export async function run(t) {
     }
   }
 
+  // Each request is a call into the transport's realm, so a deadline raised for the storage
+  // load alone would leave every request at the host's default.
+  t.group("the guest deadline reaches the node, and so the transport");
+  {
+    const net = new LoopbackNetwork();
+    let node;
+    const S = await bootStorageNode((cfg) => { node = cfg; return inProcessStandUp(cfg); }, {
+      sodium, ...wasm, identity: generateKeyPair(sodium), guestDeadlineMs: 60_000,
+      suppressLinkLog: true, channels: net.view("S"),
+    });
+    t.eq(node.guestDeadlineMs, 60_000, "the host stands the node up under it");
+    S.close(); net.close();
+  }
+
   // The dial scheme picks the DIALER's codec and the listener label picks the
   // acceptor's, so a `ws://` dial into the fabric's ws port is the pairing that makes
   // both ends agree — and it runs the guest's RFC 6455 codec over an in-process pair,

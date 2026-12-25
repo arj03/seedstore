@@ -28,8 +28,8 @@ export async function bootNode({
 }) {
   const fs = dir ? new NodeFs(dir) : new MemoryFs();
   const runtime = await storageRuntime((cfg) => bootShell({ ...cfg, sodium, services: { fs, transport: cfg.transport } }),
-    { identity, channels, datagrams, connsPerPeer, timeoutMs, contactSecret, onStatus, transportBlob: transportBundleBytes() });
-  const node = await createStorageNode({ runtime, config, quota, guestDeadlineMs });
+    { identity, channels, datagrams, connsPerPeer, timeoutMs, guestDeadlineMs, contactSecret, onStatus, transportBlob: transportBundleBytes() });
+  const node = await createStorageNode({ runtime, config, quota });
   const relayState = relay ? await netRelay(runtime.shell, relay, relaySecret) : null;
   const ids = [];
   for (const spec of peers) ids.push(await netPeer(runtime.shell, spec, "ws"));

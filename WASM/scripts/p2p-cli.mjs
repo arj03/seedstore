@@ -41,7 +41,8 @@
 // handoff deadline (guest execution AND every handoff's wall clock). A 24 MB window
 // at ~10 MB/s runs ~3.4 s against it, so a slow link fails the PUT with "handoff
 // deadline exhausted" — raise --guest-deadline, NOT --timeout, which is a different
-// clock. Lift it before any throughput A/B: it kills slow runs, and an arm whose slow
+// clock: how long one request may wait, its time in the send queue included. No request
+// outlives --guest-deadline, so a longer --timeout needs that raised too. Lift it before any throughput A/B: it kills slow runs, and an arm whose slow
 // runs disappear looks FASTER than one that completes them.
 
 import { readFile } from "node:fs/promises";

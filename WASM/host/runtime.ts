@@ -56,6 +56,11 @@ export interface StorageRuntimeOptions {
   /** The per-request stall window a silent peer is given (the transport's
    *  `requestTimeoutMs`). */
   timeoutMs?: number;
+  /** The node's invocation budget (seedkernel §12.3), for the transport's realm and for the
+   *  storage load unless that names its own (`StorageNodeOptions.guestDeadlineMs`). A
+   *  request is a call into the transport, so none outlives it, whatever `timeoutMs` says.
+   *  Omitted ⇒ the host default, 5 s. */
+  guestDeadlineMs?: number;
   /** STUN/TURN servers for WebRTC peers, as `RTCConfiguration.iceServers` takes them. */
   iceServers?: { urls: string | string[]; username?: string; credential?: string }[];
   /** Every status the transport says (`link/status`), as a room client reads them
@@ -73,6 +78,7 @@ export async function storageRuntime(standUp: StandUp, opts: StorageRuntimeOptio
   const { shell, transport } = await standUp({
     dir: opts.dir ?? "seedstore",
     identity: opts.identity,
+    guestDeadlineMs: opts.guestDeadlineMs,
     // The one admission branch that's ours: the operator handing the node our bundle IS
     // the trust decision (the bundle's signature is still verified); transport selection
     // and the revocation/downgrade guard are the host's.
